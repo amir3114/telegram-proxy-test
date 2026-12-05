@@ -1,183 +1,485 @@
+import json
+import os
+import re
+import socket
 import threading
 import time
+import urllib.request
+import webbrowser
+from urllib.parse import urlparse, parse_qs
+
 from kivy.app import App
-from kivy.lang import Builder
-from kivy.uix.boxlayout import BoxLayout
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
+from kivy.core.text import LabelBase
+from kivy.lang import Builder
+from kivy.properties import StringProperty, BooleanProperty, ListProperty
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.label import Label
+from kivy.uix.modalview import ModalView
 
-# ایمپورت ایمن برای جلوگیری از کرش هنگام بارگذاری
-try:
-    import socks
-    import requests
-    MODULES_OK = True
-    LOAD_ERROR = ""
-except Exception as e:
-    MODULES_OK = False
-    LOAD_ERROR = str(e)
+CURRENT_APP_VERSION = "1.0.0"
+VERSION_CHECK_URL = "https://raw.githubusercontent.com/amir3114/telegram-proxy-test/main/version.json"
+CHANNEL_URL = "https://t.me/proxy_tester_app"
+DONATE_WALLET = "0xCA51d83ACc5DB493f4d427226a93F4C3F82dDB0c"
 
-KV = '''
-<Root>:
+# فونت‌های پیش‌فرض اندروید برای پوشش کامل حروف فارسی و عربی
+SYSTEM_ARABIC_FONTS = [
+    "/system/fonts/NotoSansArabic-Regular.ttf",
+    "/system/fonts/DroidNaskh-Regular.ttf",
+    "/system/fonts/NotoNaskhArabic-Regular.ttf",
+]
+
+DEFAULT_FONT = None
+for fpath in SYSTEM_ARABIC_FONTS:
+    if os.path.exists(fpath):
+        DEFAULT_FONT = fpath
+        break
+
+if DEFAULT_FONT:
+    LabelBase.register(name="AppFont", fn_regular=DEFAULT_FONT)
+    ACTIVE_FONT = "AppFont"
+else:
+    ACTIVE_FONT = "Roboto"
+
+# دیکشنری متون سه‌زبانه
+STRINGS = {
+    "fa": {
+        "title": "آزمایشگر پروکسی تلگرام",
+        "input_hint": "لینک‌های پروکسی را اینجا وارد کنید (هر خط یک لینک):\ntg://proxy?...\nhttps://t.me/socks?...\nhttps://t.me/proxy?...",
+        "btn_test": "⚡ شروع آزمایش پروکسی‌ها",
+        "btn_testing": "در حال تست... لطفاً صبر کنید",
+        "btn_copy": "📋 کپی پروکسی‌های سالم در کلیپ‌بورد",
+        "btn_channel": "📢 کانال رسمی برنامه",
+        "btn_donate": "☕ حمایت مالی (Donate)",
+        "copied": "✅ در کلیپ‌بورد کپی شد!",
+        "no_proxy": "هیچ لینک پروکسی معتبری پیدا نشد.",
+        "status_ready": "آماده برای تست.",
+        "status_testing": "در حال آزمایش {done} از {total} پروکسی...",
+        "donate_msg": "آدرس کیف پول BEP20 (USDT / BNB):\n{addr}\n\n(با زدن دکمه زیر کپی می‌شود)",
+        "donate_copied": "✅ آدرس ولت کپی شد!",
+        "update_title": "🚀 به‌روزرسانی جدید",
+        "btn_update": "دریافت نسخه جدید",
+        "btn_later": "بعداً",
+        "force_update_warning": "این نسخه قدیمی شده است و برای ادامه باید نسخه جدید را نصب کنید.",
+        "lang_name": "فارسی",
+    },
+    "ar": {
+        "title": "فاحص بروكسي تيليجرام",
+        "input_hint": "أدخل روابط البروكسي هنا (رابط واحد لكل سطر):\ntg://proxy?...\nhttps://t.me/socks?...\nhttps://t.me/proxy?...",
+        "btn_test": "⚡ بدء فحص البروكسيات",
+        "btn_testing": "جاري الفحص... يرجى الانتظار",
+        "btn_copy": "📋 نسخ البروكسيات السليمة",
+        "btn_channel": "📢 القناة الرسمية للتطبيق",
+        "btn_donate": "☕ دعم المطور (Donate)",
+        "copied": "✅ تم النسخ إلى الحافظة!",
+        "no_proxy": "لم يتم العثور على روابط بروكسي صالحة.",
+        "status_ready": "جاهز للفحص.",
+        "status_testing": "جاري اختبار {done} من {total} بروكسي...",
+        "donate_msg": "عنوان محفظة BEP20 (USDT / BNB):\n{addr}\n\n(اضغط الزر أدناه للنسخ)",
+        "donate_copied": "✅ تم نسخ عنوان المحفظة!",
+        "update_title": "🚀 تحديث جديد",
+        "btn_update": "تحميل التحديث",
+        "btn_later": "لاحقاً",
+        "force_update_warning": "هذا الإصدار قديم، يرجى التحديث للمتابعة.",
+        "lang_name": "العربية",
+    },
+    "en": {
+        "title": "Telegram Proxy Tester",
+        "input_hint": "Paste proxy links here (one per line):\ntg://proxy?...\nhttps://t.me/socks?...\nhttps://t.me/proxy?...",
+        "btn_test": "⚡ Start Testing Proxies",
+        "btn_testing": "Testing... Please wait",
+        "btn_copy": "📋 Copy Working Proxies",
+        "btn_channel": "📢 Join Telegram Channel",
+        "btn_donate": "☕ Donate / Support",
+        "copied": "✅ Copied to clipboard!",
+        "no_proxy": "No valid proxy links found.",
+        "status_ready": "Ready to test.",
+        "status_testing": "Testing {done} of {total} proxies...",
+        "donate_msg": "BEP20 Wallet Address (USDT / BNB):\n{addr}\n\n(Click below to copy)",
+        "donate_copied": "✅ Wallet address copied!",
+        "update_title": "🚀 New Update Available",
+        "btn_update": "Download Update",
+        "btn_later": "Later",
+        "force_update_warning": "This version is outdated. Please update to continue.",
+        "lang_name": "English",
+    }
+}
+
+KV = f"""
+#:set FONT "{ACTIVE_FONT}"
+
+<ModernButton@Button>:
+    font_name: FONT
+    font_size: '14sp'
+    background_normal: ''
+    background_color: 0, 0, 0, 0
+    canvas.before:
+        Color:
+            rgba: (0.45, 0.22, 0.95, 1) if self.state == 'normal' else (0.35, 0.15, 0.8, 1)
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [12]
+
+<SecondaryButton@Button>:
+    font_name: FONT
+    font_size: '13sp'
+    background_normal: ''
+    background_color: 0, 0, 0, 0
+    canvas.before:
+        Color:
+            rgba: (0.16, 0.22, 0.45, 0.9) if self.state == 'normal' else (0.12, 0.16, 0.35, 1)
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [10]
+
+<RootWidget>:
     orientation: 'vertical'
-    padding: 15
-    spacing: 10
+    padding: ['16dp', '16dp', '16dp', '16dp']
+    spacing: '10dp'
+    canvas.before:
+        Color:
+            rgba: 0.06, 0.07, 0.14, 1
+        Rectangle:
+            pos: self.pos
+            size: self.size
 
+    # نوار هدر بالا و انتخاب زبان
+    BoxLayout:
+        size_hint_y: None
+        height: '46dp'
+        spacing: '6dp'
+
+        Label:
+            text: app.get_str('title')
+            font_name: FONT
+            font_size: '17sp'
+            bold: True
+            color: 0.9, 0.92, 1, 1
+            halign: 'left'
+            valign: 'middle'
+            text_size: self.size
+
+        Button:
+            text: "🌐 Language"
+            font_name: FONT
+            size_hint_x: None
+            width: '95dp'
+            background_normal: ''
+            background_color: 0.2, 0.25, 0.45, 0.8
+            on_release: app.open_language_selector()
+
+    # ورودی پروکسی‌ها
+    TextInput:
+        id: txt_input
+        font_name: FONT
+        hint_text: app.get_str('input_hint')
+        size_hint_y: 0.32
+        multiline: True
+        background_color: 0.1, 0.12, 0.22, 0.95
+        foreground_color: 0.92, 0.95, 1, 1
+        hint_text_color: 0.5, 0.55, 0.7, 1
+        padding: ['10dp', '10dp']
+
+    # دکمه شروع تست
+    ModernButton:
+        size_hint_y: None
+        height: '48dp'
+        text: app.get_str('btn_testing') if app.busy else app.get_str('btn_test')
+        disabled: app.busy
+        on_release: app.start_test(txt_input.text)
+
+    # برچسب وضعیت
     Label:
-        text: "Telegram Proxy Tester"
-        font_size: '22sp'
-        bold: True
+        text: app.status_text
+        font_name: FONT
+        size_hint_y: None
+        height: '24dp'
+        font_size: '13sp'
+        color: 0.4, 0.8, 1, 1
+
+    # خروجی نتایج
+    TextInput:
+        id: txt_output
+        font_name: FONT
+        text: app.results_text
+        readonly: True
+        size_hint_y: 0.38
+        multiline: True
+        background_color: 0.08, 0.1, 0.18, 0.95
+        foreground_color: 0.3, 1, 0.6, 1
+        padding: ['10dp', '10dp']
+
+    # دکمه کپی نتایج
+    SecondaryButton:
+        size_hint_y: None
+        height: '44dp'
+        text: app.get_str('btn_copy')
+        on_release: app.copy_results()
+
+    # نوار پایین: کانال تلگرام و دونیت
+    BoxLayout:
         size_hint_y: None
         height: '40dp'
+        spacing: '8dp'
 
-    Label:
-        text: "پروکسی‌ها را وارد کنید (هر خط یکی - tg:// یا t.me/socks):"
-        font_size: '14sp'
-        size_hint_y: None
-        height: '30dp'
+        SecondaryButton:
+            text: app.get_str('btn_channel')
+            on_release: app.open_url(app.channel_url)
 
-    TextInput:
-        id: proxy_input
-        multiline: True
-        hint_text: "tg://socks?server=...\\nhttps://t.me/socks?server=..."
-        size_hint_y: 0.35
+        SecondaryButton:
+            text: app.get_str('btn_donate')
+            on_release: app.show_donate_popup()
+"""
 
-    Button:
-        id: test_btn
-        text: "شروع تست سرعت"
-        font_size: '16sp'
-        size_hint_y: None
-        height: '48dp'
-        on_press: root.start_testing()
+class RootWidget(BoxLayout):
+    pass
 
-    Label:
-        id: status_label
-        text: "وضعیت: آماده"
-        font_size: '14sp'
-        size_hint_y: None
-        height: '30dp'
+class ProxyTesterApp(App):
+    current_lang = StringProperty("fa")
+    busy = BooleanProperty(False)
+    status_text = StringProperty("")
+    results_text = StringProperty("")
+    channel_url = StringProperty(CHANNEL_URL)
 
-    TextInput:
-        id: output_area
-        readonly: True
-        multiline: True
-        text: ""
-        size_hint_y: 0.35
+    def build(self):
+        self.title = "Telegram Proxy Tester"
+        self.status_text = self.get_str("status_ready")
+        Builder.load_string(KV)
+        root = RootWidget()
+        # بررسی وجود نسخه جدید به صورت بی‌صدا در پس‌زمینه
+        Clock.schedule_once(lambda dt: self.check_updates_background(), 2)
+        return root
 
-    Button:
-        id: copy_btn
-        text: "کپی بهترین پروکسی در کلیپ‌بورد"
-        font_size: '16sp'
-        size_hint_y: None
-        height: '48dp'
-        disabled: True
-        on_press: root.copy_best()
-'''
+    def get_str(self, key):
+        return STRINGS.get(self.current_lang, STRINGS["en"]).get(key, "")
 
-class Root(BoxLayout):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.best_proxy = None
-        Clock.schedule_once(self.check_modules, 0.5)
-
-    def check_modules(self, dt):
-        if not MODULES_OK:
-            self.ids.status_label.text = "خطا در ماژول‌ها!"
-            self.ids.output_area.text = f"خطا در بارگذاری پیش‌نیازها:\n{LOAD_ERROR}\n\nلطفاً بیلد را بررسی کنید."
-            self.ids.test_btn.disabled = True
-
-    def start_testing(self):
-        text = self.ids.proxy_input.text.strip()
-        if not text:
-            self.ids.status_label.text = "لطفاً ابتدا چند پروکسی وارد کنید."
-            return
-
-        proxies = [p.strip() for p in text.splitlines() if p.strip()]
-        self.ids.test_btn.disabled = True
-        self.ids.copy_btn.disabled = True
-        self.ids.output_area.text = "در حال شروع تست..."
-        self.ids.status_label.text = f"در حال تست {len(proxies)} پروکسی..."
-
-        threading.Thread(target=self.run_tests, args=(proxies,), daemon=True).Thread = None
-        threading.Thread(target=self.run_tests, args=(proxies,), daemon=True).start()
-
-    def run_tests(self, proxies):
-        results = []
-        for i, proxy in enumerate(proxies):
-            Clock.schedule_once(lambda dt, idx=i+1, total=len(proxies): 
-                                self.update_status(f"تست پروکسی {idx} از {total}..."), 0)
-            
-            # استخراج سرور و پورت ساده
-            server, port = self.parse_proxy(proxy)
-            if not server or not port:
-                results.append((proxy, 99999, "فرمت نامعتبر"))
-                continue
-
-            # سنجش پینگ TCP
-            ping = self.test_connection(server, port)
-            if ping is not None:
-                results.append((proxy, ping, f"{int(ping * 1000)}ms"))
-            else:
-                results.append((proxy, 99999, "قطع/ناموفق"))
-
-        # مرتب‌سازی بر اساس پینگ
-        results.sort(key=lambda x: x[1])
-        valid = [r for r in results if r[1] < 99999]
-
-        if valid:
-            self.best_proxy = valid[0][0]
-            output_text = "نتیجه تست (بهترین‌ها به ترتیب):\n"
-            for p, ping, desc in results:
-                output_text += f"[{desc}] {p}\n"
-        else:
-            self.best_proxy = None
-            output_text = "هیچ‌کدام از پروکسی‌ها متصل نشدند یا پاسخ ندادند."
-
-        Clock.schedule_once(lambda dt: self.finish_tests(output_text, bool(valid)), 0)
-
-    def parse_proxy(self, proxy_str):
+    def open_url(self, url):
         try:
-            import urllib.parse as urlparse
-            parsed = urlparse.urlparse(proxy_str)
-            params = dict(urlparse.parse_qsl(parsed.query))
-            server = params.get('server')
-            port = params.get('port')
-            if server and port:
-                return server, int(port)
+            webbrowser.open(url)
         except Exception:
             pass
-        return None, None
 
-    def test_connection(self, server, port):
-        import socket
+    def check_updates_background(self):
+        threading.Thread(target=self._fetch_version_info, daemon=True).start()
+
+    def _fetch_version_info(self):
         try:
+            req = urllib.request.Request(
+                VERSION_CHECK_URL,
+                headers={"User-Agent": "TelegramProxyTesterApp"}
+            )
+            with urllib.request.urlopen(req, timeout=6) as response:
+                if response.status == 200:
+                    data = json.loads(response.read().decode("utf-8"))
+                    latest = data.get("latest_version", CURRENT_APP_VERSION)
+                    if latest != CURRENT_APP_VERSION:
+                        Clock.schedule_once(lambda dt: self.show_update_popup(data), 0)
+        except Exception:
+            pass
+
+    def show_update_popup(self, update_data):
+        is_force = update_data.get("force_update", False)
+        target_url = update_data.get("download_url", CHANNEL_URL)
+        msg_key = f"message_{self.current_lang}"
+        user_msg = update_data.get(msg_key, update_data.get("message_fa", ""))
+        if is_force:
+            user_msg += "\n\n" + self.get_str("force_update_warning")
+
+        view = ModalView(
+            size_hint=(0.85, 0.45),
+            auto_dismiss=not is_force,
+            background_color=[0, 0, 0, 0.88]
+        )
+        layout = BoxLayout(orientation="vertical", padding=16, spacing=12)
+
+        title_lbl = Label(
+            text=self.get_str("update_title"),
+            font_name=ACTIVE_FONT,
+            font_size='16sp',
+            bold=True,
+            size_hint_y=None,
+            height='30dp',
+            color=(1, 0.8, 0.2, 1)
+        )
+        msg_lbl = Label(
+            text=user_msg,
+            font_name=ACTIVE_FONT,
+            font_size='13sp',
+            halign='center',
+            color=(0.95, 0.95, 1, 1)
+        )
+        msg_lbl.bind(size=msg_lbl.setter('text_size'))
+
+        btn_dl = Button(
+            text=self.get_str("btn_update"),
+            font_name=ACTIVE_FONT,
+            size_hint_y=None,
+            height='44dp',
+            background_normal='',
+            background_color=(0.1, 0.7, 0.35, 1)
+        )
+        btn_dl.bind(on_release=lambda x: self.open_url(target_url))
+
+        layout.add_widget(title_lbl)
+        layout.add_widget(msg_lbl)
+        layout.add_widget(btn_dl)
+
+        if not is_force:
+            btn_close = Button(
+                text=self.get_str("btn_later"),
+                font_name=ACTIVE_FONT,
+                size_hint_y=None,
+                height='36dp',
+                background_normal='',
+                background_color=(0.25, 0.28, 0.38, 1)
+            )
+            btn_close.bind(on_release=view.dismiss)
+            layout.add_widget(btn_close)
+
+        view.add_widget(layout)
+        view.open()
+
+    def open_language_selector(self):
+        view = ModalView(size_hint=(0.78, 0.4), background_color=[0, 0, 0, 0.85])
+        layout = BoxLayout(orientation="vertical", padding=14, spacing=10)
+
+        langs = [("فارسی", "fa"), ("العربية", "ar"), ("English", "en")]
+        for label_text, code in langs:
+            btn = Button(
+                text=label_text,
+                font_name=ACTIVE_FONT,
+                font_size='16sp',
+                background_normal='',
+                background_color=(0.28, 0.18, 0.65, 1)
+            )
+            def set_l(instance, c=code):
+                self.current_lang = c
+                self.status_text = self.get_str("status_ready")
+                view.dismiss()
+            btn.bind(on_release=set_l)
+            layout.add_widget(btn)
+
+        view.add_widget(layout)
+        view.open()
+
+    def show_donate_popup(self):
+        view = ModalView(size_hint=(0.85, 0.45), background_color=[0, 0, 0, 0.85])
+        layout = BoxLayout(orientation="vertical", padding=16, spacing=12)
+
+        lbl = Label(
+            text=self.get_str("donate_msg").format(addr=DONATE_WALLET),
+            font_name=ACTIVE_FONT,
+            font_size='13sp',
+            halign='center',
+            color=(0.9, 0.95, 1, 1)
+        )
+        lbl.bind(size=lbl.setter('text_size'))
+
+        btn_copy_wallet = Button(
+            text="📋 Copy Address",
+            font_name=ACTIVE_FONT,
+            size_hint_y=None,
+            height='44dp',
+            background_normal='',
+            background_color=(0.4, 0.2, 0.8, 1)
+        )
+        def copy_w(instance):
+            Clipboard.copy(DONATE_WALLET)
+            btn_copy_wallet.text = self.get_str("donate_copied")
+        btn_copy_wallet.bind(on_release=copy_w)
+
+        btn_close = Button(
+            text="Close",
+            size_hint_y=None,
+            height='38dp',
+            background_normal='',
+            background_color=(0.2, 0.25, 0.35, 1)
+        )
+        btn_close.bind(on_release=view.dismiss)
+
+        layout.add_widget(lbl)
+        layout.add_widget(btn_copy_wallet)
+        layout.add_widget(btn_close)
+        view.add_widget(layout)
+        view.open()
+
+    def copy_results(self):
+        if self.results_text:
+            Clipboard.copy(self.results_text)
+            self.status_text = self.get_str("copied")
+
+    def parse_links(self, text):
+        proxies = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                u = urlparse(line)
+                q = parse_qs(u.query)
+                server = q.get('server', [None])[0]
+                port = q.get('port', [None])[0]
+                secret = q.get('secret', [None])[0]
+                if server and port:
+                    proxies.append({
+                        "link": line,
+                        "server": server,
+                        "port": int(port),
+                        "secret": secret
+                    })
+            except Exception:
+                continue
+        return proxies
+
+    def check_tcp(self, server, port, timeout=3.5):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(timeout)
             start = time.time()
-            s = socket.create_connection((server, port), timeout=3)
+            s.connect((server, port))
+            ping = int((time.time() - start) * 1000)
             s.close()
-            return time.time() - start
+            return ping
         except Exception:
             return None
 
-    def update_status(self, text):
-        self.ids.status_label.text = text
+    def start_test(self, text):
+        if self.busy:
+            return
+        proxies = self.parse_links(text)
+        if not proxies:
+            self.status_text = self.get_str("no_proxy")
+            return
 
-    def finish_tests(self, output_text, has_valid):
-        self.ids.status_label.text = "تست پایان یافت."
-        self.ids.output_area.text = output_text
-        self.ids.test_btn.disabled = False
-        if has_valid:
-            self.ids.copy_btn.disabled = False
+        self.busy = True
+        self.results_text = ""
+        threading.Thread(target=self.run_tests_thread, args=(proxies,), daemon=True).start()
 
-    def copy_best(self):
-        if self.best_proxy:
-            Clipboard.copy(self.best_proxy)
-            self.ids.status_label.text = "بهترین پروکسی در کلیپ‌بورد کپی شد!"
+    def run_tests_thread(self, proxies):
+        total = len(proxies)
+        valid_list = []
 
+        for idx, p in enumerate(proxies):
+            msg = self.get_str("status_testing").format(done=idx + 1, total=total)
+            Clock.schedule_once(lambda dt, m=msg: setattr(self, 'status_text', m), 0)
 
-class ProxyTesterApp(App):
-    def build(self):
-        Builder.load_string(KV)
-        return Root()
+            ping = self.check_tcp(p["server"], p["port"])
+            if ping is not None:
+                valid_list.append((ping, p["link"]))
 
+        valid_list.sort(key=lambda x: x[0])
+        final_text = "\n".join([f"[{p[0]}ms] {p[1]}" for p in valid_list])
 
-if __name__ == '__main__':
+        def update_ui(dt):
+            self.results_text = final_text if final_text else self.get_str("no_proxy")
+            self.status_text = self.get_str("status_ready")
+            self.busy = False
+
+        Clock.schedule_once(update_ui, 0)
+
+if __name__ == "__main__":
     ProxyTesterApp().run()
