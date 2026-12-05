@@ -28,17 +28,18 @@ jobs:
           sudo apt install -y git zip unzip autoconf libtool pkg-config zlib1g-dev \
             libncurses5-dev libncursesw5-dev libtinfo-dev cmake libffi-dev libssl-dev
 
-      - name: Prepare Android SDK and Link for Buildozer
+      - name: Prepare Android SDK for Buildozer
         run: |
-          # 1. تایید تمام لایسنس‌های رسمی اندروید در سیستم
+          # 1. تایید لایسنس‌ها
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          
-          # 2. اطمینان از نصب بودن build-tools نسخه پایدار و پلتفرم 33
-          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "build-tools;34.0.0" "platforms;android-33"
 
-          # 3. اتصال مستقیم SDK آماده سیستم به مسیر اختصاصی بیلدوزر تا مانع از دانلود نسخه ناقص 38rc1 شود
+          # 2. آماده‌سازی پوشه بیلدوزر با SDK سیستم
           mkdir -p /home/runner/.buildozer/android/platform
           ln -s /usr/local/lib/android/sdk /home/runner/.buildozer/android/platform/android-sdk
+
+          # 3. حل باگ مسیر قدیمی بیلدوزر (ایجاد لینک tools به cmdline-tools)
+          mkdir -p /home/runner/.buildozer/android/platform/android-sdk/tools/bin
+          ln -sf /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager /home/runner/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager
 
       - name: Install Buildozer & Cython
         run: |
