@@ -6,7 +6,7 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,ttf,json
 
 version = 1.0.0
-requirements = python3,kivy,requests,PySocks,urllib3,charset_normalizer,idna
+requirements = python3,kivy,requests,PySocks,urllib3,charset_normalizer,idna,arabic-reshaper,python-bidi
 
 orientation = portrait
 
