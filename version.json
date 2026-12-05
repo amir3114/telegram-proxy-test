@@ -1,0 +1,9 @@
+{
+  "latest_version": "1.0.0",
+  "min_required_version": "1.0.0",
+  "force_update": false,
+  "message_fa": "نسخه جدید با سرعت بالاتر منتشر شد! لطفاً برای عملکرد بهتر برنامه را به‌روزرسانی کنید.",
+  "message_en": "A new version is available! Please update for better performance.",
+  "message_ar": "يتوفر إصدار جديد! يرجى التحديث للحصول على أداء أفضل.",
+  "download_url": "https://t.me/proxy_tester_app"
+}
