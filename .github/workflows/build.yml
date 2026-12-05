@@ -28,11 +28,17 @@ jobs:
           sudo apt install -y git zip unzip autoconf libtool pkg-config zlib1g-dev \
             libncurses5-dev libncursesw5-dev libtinfo-dev cmake libffi-dev libssl-dev
 
-      - name: Pre-install Android SDK Build-Tools & Accept Licenses
+      - name: Prepare Android SDK and Link for Buildozer
         run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;34.0.0" "platforms;android-33"
+          # 1. تایید تمام لایسنس‌های رسمی اندروید در سیستم
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          
+          # 2. اطمینان از نصب بودن build-tools نسخه پایدار و پلتفرم 33
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "build-tools;34.0.0" "platforms;android-33"
+
+          # 3. اتصال مستقیم SDK آماده سیستم به مسیر اختصاصی بیلدوزر تا مانع از دانلود نسخه ناقص 38rc1 شود
+          mkdir -p /home/runner/.buildozer/android/platform
+          ln -s /usr/local/lib/android/sdk /home/runner/.buildozer/android/platform/android-sdk
 
       - name: Install Buildozer & Cython
         run: |
@@ -42,8 +48,6 @@ jobs:
 
       - name: Build APK with Buildozer
         run: |
-          # پذیرش لایسنس و اجرای بیلد با SDK آماده
-          export ANDROID_HOME=/usr/local/lib/android/sdk
           buildozer -v android debug
 
       - name: Upload APK
