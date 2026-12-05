@@ -20,7 +20,7 @@ from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
 
-# قفل ابعاد عمودی
+# قفل حالت پرتره
 try:
     Window.orientation = 'portrait'
 except Exception:
@@ -31,90 +31,86 @@ VERSION_CHECK_URL = "https://raw.githubusercontent.com/amir3114/telegram-proxy-t
 CHANNEL_URL = "https://t.me/proxy_tester_app"
 DONATE_WALLET = "0xCA51d83ACc5DB493f4d427226a93F4C3F82dDB0c"
 
-# فونت‌های عربی/فارسی اندروید
-SYSTEM_ARABIC_FONTS = [
-    "/system/fonts/NotoSansArabic-Regular.ttf",
-    "/system/fonts/DroidNaskh-Regular.ttf",
-    "/system/fonts/NotoNaskhArabic-Regular.ttf",
-]
-
-DEFAULT_FONT = None
-for fpath in SYSTEM_ARABIC_FONTS:
-    if os.path.exists(fpath):
-        DEFAULT_FONT = fpath
-        break
-
-if DEFAULT_FONT:
-    LabelBase.register(name="AppFont", fn_regular=DEFAULT_FONT)
-    ACTIVE_FONT = "AppFont"
+# بارگذاری فونت محلی یا فونت‌های سیستمی
+FONT_NAME = "Roboto"
+if os.path.exists("font.ttf"):
+    LabelBase.register(name="CustomFont", fn_regular="font.ttf")
+    FONT_NAME = "CustomFont"
 else:
-    ACTIVE_FONT = "Roboto"
+    for fpath in ["/system/fonts/NotoSansArabic-Regular.ttf", "/system/fonts/DroidNaskh-Regular.ttf"]:
+        if os.path.exists(fpath):
+            LabelBase.register(name="CustomFont", fn_regular=fpath)
+            FONT_NAME = "CustomFont"
+            break
 
-# تابع سبک برای اصلاح معکوس بودن و مربع شدن متن‌های فارسی
-def fix_bidi(text, lang="fa"):
+# ابزار استاندارد حل مشکل معکوس بودن و اتصال حروف
+try:
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    HAS_RESHAPER = True
+except ImportError:
+    HAS_RESHAPER = False
+
+def fix_text(text, lang="fa"):
     if not text or lang == "en":
         return text
-    try:
-        lines = text.split("\n")
-        fixed_lines = []
-        for line in lines:
-            # اگر خط شامل کاراکترهای عربی/فارسی بود
-            if any('\u0600' <= ch <= '\u06FF' or '\uFB50' <= ch <= '\uFEFC' for ch in line):
-                tokens = line.split(" ")
-                fixed_lines.append(" ".join(reversed(tokens)))
-            else:
-                fixed_lines.append(line)
-        return "\n".join(fixed_lines)
-    except Exception:
+    if HAS_RESHAPER:
+        try:
+            reshaped_text = arabic_reshaper.reshape(text)
+            return get_display(reshaped_text)
+        except Exception:
+            return text
+    else:
+        # Fallback در صورت نبود پکیج
         return text
 
 STRINGS = {
     "fa": {
         "title": "آزمایشگر پروکسی تلگرام",
-        "input_hint": "لینک‌های پروکسی را اینجا وارد کنید (هر خط یک لینک):\ntg://proxy?...\nhttps://t.me/socks?...\nhttps://t.me/proxy?...",
-        "btn_test": "[ شروع آزمایش پروکسی‌ها ]",
+        "input_hint": "لینک‌های پروکسی را اینجا وارد کنید (هر خط یک لینک):\ntg://proxy?...\nhttps://t.me/socks?...",
+        "btn_test": "شروع تست پروکسی‌ها",
         "btn_testing": "در حال تست... لطفاً صبر کنید",
-        "btn_copy": "[ کپی پروکسی‌های سالم ]",
+        "btn_copy": "کپی پروکسی‌های سالم",
         "btn_channel": "کانال تلگرام",
         "btn_donate": "حمایت مالی",
         "copied": "در کلیپ‌بورد کپی شد!",
         "no_proxy": "هیچ پروکسی معتبری یافت نشد.",
         "status_ready": "آماده برای تست.",
         "status_testing": "در حال تست {done} از {total} پروکسی...",
-        "donate_msg": "آدرس کیف پول BEP20 (USDT / BNB):\n{addr}",
+        "donate_msg": "آدرس ولت BEP20 (USDT / BNB):\n{addr}",
         "donate_copied": "آدرس ولت کپی شد!",
         "update_title": "به‌روزرسانی جدید",
         "btn_update": "دریافت نسخه جدید",
         "btn_later": "بعداً",
         "force_update_warning": "این نسخه قدیمی شده است. لطفاً نسخه جدید را نصب کنید.",
-        "lang_btn": "زبان / Language"
+        "lang_btn": "تغییر زبان"
     },
     "ar": {
         "title": "فاحص بروكسي تيليجرام",
-        "input_hint": "أدخل روابط البروكسي هنا:\ntg://proxy?...\nhttps://t.me/socks?...\nhttps://t.me/proxy?...",
-        "btn_test": "[ بدء فحص البروكسي ]",
+        "input_hint": "أدخل روابط البروكسي هنا:\ntg://proxy?...\nhttps://t.me/socks?...",
+        "btn_test": "بدء فحص البروكسي",
         "btn_testing": "جاري الفحص... يرجى الانتظار",
-        "btn_copy": "[ نسخ البروكسيات السليمة ]",
+        "btn_copy": "نسخ البروكسيات السليمة",
         "btn_channel": "القناة الرسمية",
         "btn_donate": "دعم المطور",
         "copied": "تم النسخ إلى الحافظة!",
-        "no_proxy": "لم يتم العثور على روابط بروكسي صالحة.",
+        "no_proxy": "لم يتم العثور على روابط صالحة.",
         "status_ready": "جاهز للفحص.",
         "status_testing": "جاري اختبار {done} من {total} بروكسي...",
-        "donate_msg": "عنوان محفظة BEP20:\n{addr}",
+        "donate_msg": "عنوان المحفظة BEP20:\n{addr}",
         "donate_copied": "تم نسخ عنوان المحفظة!",
         "update_title": "تحديث جديد",
         "btn_update": "تحميل التحديث",
         "btn_later": "لاحقاً",
         "force_update_warning": "هذا الإصدار قديم، يرجى التحديث للمتابعة.",
-        "lang_btn": "اللغة / Language"
+        "lang_btn": "تغيير اللغة"
     },
     "en": {
         "title": "Telegram Proxy Tester",
-        "input_hint": "Paste proxy links here (one per line):\ntg://proxy?...\nhttps://t.me/socks?...\nhttps://t.me/proxy?...",
-        "btn_test": "[ Start Proxy Test ]",
+        "input_hint": "Paste proxy links here (one per line):\ntg://proxy?...\nhttps://t.me/socks?...",
+        "btn_test": "Start Testing",
         "btn_testing": "Testing... Please wait",
-        "btn_copy": "[ Copy Working Proxies ]",
+        "btn_copy": "Copy Working Proxies",
         "btn_channel": "Telegram Channel",
         "btn_donate": "Donate",
         "copied": "Copied to clipboard!",
@@ -132,11 +128,11 @@ STRINGS = {
 }
 
 KV = f"""
-#:set FONT "{ACTIVE_FONT}"
+#:set FONT "{FONT_NAME}"
 
 <ModernButton@Button>:
     font_name: FONT
-    font_size: '14sp'
+    font_size: '15sp'
     background_normal: ''
     background_color: 0, 0, 0, 0
     canvas.before:
@@ -145,7 +141,7 @@ KV = f"""
         RoundedRectangle:
             pos: self.pos
             size: self.size
-            radius: [12]
+            radius: [10]
 
 <SecondaryButton@Button>:
     font_name: FONT
@@ -158,7 +154,7 @@ KV = f"""
         RoundedRectangle:
             pos: self.pos
             size: self.size
-            radius: [10]
+            radius: [8]
 
 <RootWidget>:
     orientation: 'vertical'
@@ -174,8 +170,8 @@ KV = f"""
     # نوار بالا
     BoxLayout:
         size_hint_y: None
-        height: '44dp'
-        spacing: '6dp'
+        height: '42dp'
+        spacing: '8dp'
 
         Label:
             text: app.get_str('title')
@@ -183,24 +179,23 @@ KV = f"""
             font_size: '16sp'
             bold: True
             color: 0.9, 0.92, 1, 1
-            halign: 'left'
+            halign: 'right' if app.current_lang in ['fa', 'ar'] else 'left'
             valign: 'middle'
             text_size: self.size
 
         Button:
             text: app.get_str('lang_btn')
             font_name: FONT
-            font_size: '11sp'
+            font_size: '12sp'
             size_hint_x: None
-            width: '115dp'
+            width: '100dp'
             background_normal: ''
             background_color: 0.2, 0.25, 0.45, 0.85
             on_release: app.open_language_selector()
 
-    # ورودی متن
+    # کادر ورودی (فونت انگلیسی LTR بدون تغییر برای جلوگیری از مربع شدن)
     TextInput:
         id: txt_input
-        font_name: FONT
         hint_text: app.get_str('input_hint')
         size_hint_y: 0.32
         multiline: True
@@ -209,7 +204,7 @@ KV = f"""
         hint_text_color: 0.5, 0.55, 0.7, 1
         padding: ['10dp', '10dp']
 
-    # دکمه شروع
+    # دکمه تست
     ModernButton:
         size_hint_y: None
         height: '48dp'
@@ -217,7 +212,7 @@ KV = f"""
         disabled: app.busy
         on_release: app.start_test(txt_input.text)
 
-    # برچسب وضعیت
+    # وضعیت
     Label:
         text: app.status_text
         font_name: FONT
@@ -226,10 +221,9 @@ KV = f"""
         font_size: '13sp'
         color: 0.4, 0.8, 1, 1
 
-    # خروجی نتایج
+    # کادر خروجی (مستقیماً انگلیسی LTR تا لینک‌های پروکسی مربع نشوند)
     TextInput:
         id: txt_output
-        font_name: FONT
         text: app.results_text
         readonly: True
         size_hint_y: 0.38
@@ -280,7 +274,7 @@ class ProxyTesterApp(App):
 
     def get_str(self, key):
         raw = STRINGS.get(self.current_lang, STRINGS["en"]).get(key, "")
-        return fix_bidi(raw, self.current_lang)
+        return fix_text(raw, self.current_lang)
 
     def open_url(self, url):
         try:
@@ -312,18 +306,14 @@ class ProxyTesterApp(App):
         msg_key = f"message_{self.current_lang}"
         user_msg = update_data.get(msg_key, update_data.get("message_fa", ""))
         if is_force:
-            user_msg += "\n\n" + self.get_str("force_update_warning")
+            user_msg += "\n\n" + STRINGS.get(self.current_lang, STRINGS["en"])["force_update_warning"]
 
-        view = ModalView(
-            size_hint=(0.85, 0.45),
-            auto_dismiss=not is_force,
-            background_color=[0, 0, 0, 0.88]
-        )
+        view = ModalView(size_hint=(0.85, 0.45), auto_dismiss=not is_force, background_color=[0, 0, 0, 0.88])
         layout = BoxLayout(orientation="vertical", padding=16, spacing=12)
 
         title_lbl = Label(
             text=self.get_str("update_title"),
-            font_name=ACTIVE_FONT,
+            font_name=FONT_NAME,
             font_size='16sp',
             bold=True,
             size_hint_y=None,
@@ -331,8 +321,8 @@ class ProxyTesterApp(App):
             color=(1, 0.8, 0.2, 1)
         )
         msg_lbl = Label(
-            text=fix_bidi(user_msg, self.current_lang),
-            font_name=ACTIVE_FONT,
+            text=fix_text(user_msg, self.current_lang),
+            font_name=FONT_NAME,
             font_size='13sp',
             halign='center',
             color=(0.95, 0.95, 1, 1)
@@ -341,7 +331,7 @@ class ProxyTesterApp(App):
 
         btn_dl = Button(
             text=self.get_str("btn_update"),
-            font_name=ACTIVE_FONT,
+            font_name=FONT_NAME,
             size_hint_y=None,
             height='44dp',
             background_normal='',
@@ -356,7 +346,7 @@ class ProxyTesterApp(App):
         if not is_force:
             btn_close = Button(
                 text=self.get_str("btn_later"),
-                font_name=ACTIVE_FONT,
+                font_name=FONT_NAME,
                 size_hint_y=None,
                 height='36dp',
                 background_normal='',
@@ -376,7 +366,7 @@ class ProxyTesterApp(App):
         for label_text, code in langs:
             btn = Button(
                 text=label_text,
-                font_name=ACTIVE_FONT,
+                font_name=FONT_NAME,
                 font_size='16sp',
                 background_normal='',
                 background_color=(0.28, 0.18, 0.65, 1)
@@ -397,7 +387,7 @@ class ProxyTesterApp(App):
 
         lbl = Label(
             text=self.get_str("donate_msg").format(addr=DONATE_WALLET),
-            font_name=ACTIVE_FONT,
+            font_name=FONT_NAME,
             font_size='13sp',
             halign='center',
             color=(0.9, 0.95, 1, 1)
@@ -406,7 +396,7 @@ class ProxyTesterApp(App):
 
         btn_copy_wallet = Button(
             text="Copy Address",
-            font_name=ACTIVE_FONT,
+            font_name=FONT_NAME,
             size_hint_y=None,
             height='44dp',
             background_normal='',
@@ -448,13 +438,13 @@ class ProxyTesterApp(App):
                 q = parse_qs(u.query)
                 server = q.get('server', [None])[0]
                 port = q.get('port', [None])[0]
-                secret = q.get('secret', [None])[0]
+                secret_val = q.get('secret', [None])[0]
                 if server and port:
                     proxies.append({
                         "link": line,
                         "server": server,
                         "port": int(port),
-                        "secret": secret
+                        "secret": secret_val
                     })
             except Exception:
                 continue
@@ -497,7 +487,8 @@ class ProxyTesterApp(App):
                 valid_list.append((ping, p["link"]))
 
         valid_list.sort(key=lambda x: x[0])
-        final_text = "\n".join([f"[{p[0]}ms] {p[1]}" for p in valid_list])
+        # خروجی دقیقاً انگلیسی باقی می‌ماند تا هیچ کاراکتری خراب نشود
+        final_text = "\n".join([f"{p[0]}ms  ->  {p[1]}" for p in valid_list])
 
         def update_ui(dt):
             self.results_text = final_text if final_text else self.get_str("no_proxy")
