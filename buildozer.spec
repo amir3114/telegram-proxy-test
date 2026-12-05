@@ -1,21 +1,15 @@
 [app]
 title = Proxy Tester
 package.name = proxytester
-package.domain = org.example
+package.domain = org.test
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas
-version = 1.0
-requirements = python3,kivy,requests, PySocks
+version = 0.1
+requirements = python3,kivy,openssl,requests,urllib3,chardet,idna,certifi,pysocks
 orientation = portrait
-fullscreen = 0
 android.permissions = INTERNET
 android.api = 33
-android.sdk = 33
-android.ndk = 25b
-android.accept_sdk_license = True
 android.minapi = 21
+android.ndk = 25b
 android.archs = arm64-v8a
-
-[buildozer]
-log_level = 2
-warn_on_root = 1
+android.allow_backup = True
